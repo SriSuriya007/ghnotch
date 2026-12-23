@@ -8,7 +8,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.4.0"
+    MARKETING_VERSION: "0.5.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.9"
     DEVELOPMENT_TEAM: "" # set your Apple Developer Team ID in Xcode → Signing & Capabilities
@@ -48,6 +48,7 @@ targets:
         # requestFullAccessToEvents; the legacy key is kept for older systems.
         NSCalendarsUsageDescription: "gh-notch shows your upcoming events in the notch. Your calendar data stays on your Mac."
         NSCalendarsFullAccessUsageDescription: "gh-notch shows your upcoming events in the notch. Your calendar data stays on your Mac."
+        NSAppleEventsUsageDescription: "gh-notch reads and controls Music or Spotify playback when using the AppleScript fallback backend."
 
   gh-notchTests:
     type: bundle.unit-test

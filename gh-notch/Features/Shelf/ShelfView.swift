@@ -11,11 +11,17 @@ struct ShelfView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            HStack(spacing: 6) {
                 Text("Shelf")
                     .font(.system(size: 11, weight: .semibold))
                     .textCase(.uppercase)
                     .foregroundStyle(.secondary)
+                if !store.isEmpty {
+                    Text("\(store.items.count) · \(FileMetadata.humanSize(store.totalBytes))")
+                        .font(.system(size: 10))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
                 Spacer()
                 if !store.isEmpty {
                     Button { store.clear() } label: {
@@ -25,6 +31,25 @@ struct ShelfView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Clear shelf")
+                    .accessibilityLabel("Clear shelf")
+                }
+            }
+            if let error = store.lastError {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                    Text(error)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button { store.dismissError() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             content
@@ -120,6 +145,18 @@ struct ShelfView: View {
         .padding(.vertical, 6)
         .frame(width: 178)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.06)))
+        .contextMenu {
+            Button("Reveal in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([store.stagedURL(for: item)])
+            }
+            Button("Open") {
+                NSWorkspace.shared.open(store.stagedURL(for: item))
+            }
+            Divider()
+            Button("Remove", role: .destructive) {
+                store.remove(item)
+            }
+        }
         // Drag a shelf item back out to Finder or another app (copies the staged file).
         // Pin the panel open for the drag; skip if the staged copy has vanished.
         .onDrag {

@@ -131,7 +131,8 @@ final class NowPlayingLogicTests: XCTestCase {
     // MARK: parse
 
     func testParseWellFormedLine() {
-        let line = #"{"title":"T","artist":"A","album":"Al","elapsed":12.5,"duration":200,"playbackRate":1,"bundleID":"com.x"}"#
+        let line = #"{"title":"T","artist":"A","album":"Al","elapsed":12.5,"#
+            + #""duration":200,"playbackRate":1,"bundleID":"com.x"}"#
         let p = NowPlayingLogic.parse(jsonLine: line)
         XCTAssertEqual(p?.title, "T")
         XCTAssertEqual(p?.artist, "A")

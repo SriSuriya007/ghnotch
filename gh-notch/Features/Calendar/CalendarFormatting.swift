@@ -32,12 +32,27 @@ enum CalendarFormatting {
 
     /// Localized time-of-day, e.g. "14:30" under a 24-hour locale (en_IT) or
     /// "2:30 PM" under a 12-hour one (en_US). Uses the "jmm" template so the
-    /// hour cycle follows the locale.
+    /// hour cycle follows the locale. Formatters are cached per locale+timezone
+    /// under a lock so repeated SwiftUI renders avoid expensive allocations.
     static func time(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = timeZone
-        formatter.setLocalizedDateFormatFromTemplate("jmm")
+        let key = "\(locale.identifier)|\(timeZone.identifier)"
+        formatterLock.lock()
+        defer { formatterLock.unlock() }
+        let formatter: DateFormatter
+        if let cached = timeFormatters[key] {
+            formatter = cached
+        } else {
+            let created = DateFormatter()
+            created.locale = locale
+            created.timeZone = timeZone
+            created.setLocalizedDateFormatFromTemplate("jmm")
+            if timeFormatters.count > 16 { timeFormatters.removeAll() }
+            timeFormatters[key] = created
+            formatter = created
+        }
         return formatter.string(from: date)
     }
+
+    private static let formatterLock = NSLock()
+    private static var timeFormatters: [String: DateFormatter] = [:]
 }

@@ -41,4 +41,26 @@ final class ArithmeticEvaluatorTests: XCTestCase {
         XCTAssertNil(ArithmeticEvaluator.evaluate("2 2"))
         XCTAssertNil(ArithmeticEvaluator.evaluate(""))
     }
+
+    func testPowerModuloUnaryPlusAndConstants() {
+        XCTAssertEqual(ArithmeticEvaluator.evaluate("2 ^ 10"), 1024)
+        XCTAssertEqual(ArithmeticEvaluator.evaluate("2 ^ 3 ^ 2"), 512)
+        XCTAssertEqual(ArithmeticEvaluator.evaluate("17 % 5"), 2)
+        XCTAssertEqual(ArithmeticEvaluator.evaluate("+7 + 3"), 10)
+        if let piValue = ArithmeticEvaluator.evaluate("pi * 2") {
+            XCTAssertEqual(piValue, Double.pi * 2, accuracy: 0.0001)
+        } else {
+            XCTFail("expected pi * 2")
+        }
+        if let eulerValue = ArithmeticEvaluator.evaluate("e") {
+            XCTAssertEqual(eulerValue, M_E, accuracy: 0.0001)
+        } else {
+            XCTFail("expected e")
+        }
+    }
+
+    func testExcessiveNestingReturnsNilSafely() {
+        let deep = String(repeating: "(", count: 100) + "1" + String(repeating: ")", count: 100)
+        XCTAssertNil(ArithmeticEvaluator.evaluate(deep))
+    }
 }

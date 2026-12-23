@@ -43,8 +43,9 @@ struct NotchLayout: Equatable {
     }
 
     /// Notch width honoring the user override (Settings), else the sampled one.
+    /// Non-finite or non-positive overrides are ignored safely.
     func notchWidth(override: CGFloat? = nil) -> CGFloat {
-        if let override, override > 0 { return override }
+        if let override, override.isFinite, override > 0 { return override }
         return geometry.collapsedFrame.width
     }
 
@@ -91,7 +92,11 @@ struct NotchLayout: Equatable {
         case .collapsed:
             return CGSize(width: notchWidth, height: geometry.notchHeight)
         case .peek, .hud, .activity:
-            let width = min(notchWidth + 2 * metrics.transientWingWidth, panelWidth)
+            // Keep collapsed <= transient <= expanded even on ultra-wide notches
+            // (notchWidth > expandedWidth): clamp the transient wings against
+            // the expanded surface width instead of growing wider than it.
+            let expandedTarget = max(metrics.expandedWidth, notchWidth)
+            let width = min(notchWidth + 2 * metrics.transientWingWidth, min(expandedTarget, panelWidth))
             return CGSize(width: width,
                           height: geometry.notchHeight + metrics.transientExtraHeight)
         case .expanded:

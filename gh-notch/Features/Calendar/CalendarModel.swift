@@ -22,6 +22,8 @@ final class CalendarModel {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var storeObserver: NSObjectProtocol?
+    @ObservationIgnored private var debounceTask: Task<Void, Never>?
+    @ObservationIgnored var onAgendaChange: (([CalendarEvent]) -> Void)?
 
     init(
         service: CalendarService = EventKitCalendarService(),
@@ -56,6 +58,7 @@ final class CalendarModel {
         let reference = now()
         let events = await service.events(for: reference)
         agenda = CalendarLogic.agenda(from: events, now: reference, calendar: calendar)
+        onAgendaChange?(agenda)
     }
 
     /// Initial refresh, event-driven updates on any calendar-store change, plus
@@ -67,25 +70,37 @@ final class CalendarModel {
                 forName: .EKEventStoreChanged,
                 object: nil,
                 queue: .main
-            ) { _ in
-                Task { @MainActor [weak self] in await self?.refresh() }
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.scheduleDebouncedRefresh() }
             }
         }
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in await self?.refresh() }
         }
+        timer.tolerance = 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
     func stop() {
+        debounceTask?.cancel()
+        debounceTask = nil
         if let storeObserver {
             NotificationCenter.default.removeObserver(storeObserver)
         }
         storeObserver = nil
         timer?.invalidate()
         timer = nil
+    }
+
+    private func scheduleDebouncedRefresh() {
+        debounceTask?.cancel()
+        debounceTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
     }
 
     /// Request access only if the user hasn't decided yet, then refresh. Call when

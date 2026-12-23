@@ -15,15 +15,18 @@ final class GestureMonitor {
     private weak var panel: NSPanel?
     private var monitor: Any?
     private var recognizer: GestureRecognizerLogic
+    var onHorizontalSwipe: ((SwipeDirection) -> Void)?
 
     init(
         viewModel: NotchViewModel,
         panel: NSPanel,
-        config: GestureRecognizerLogic.Config = .init()
+        config: GestureRecognizerLogic.Config = .init(),
+        onHorizontalSwipe: ((SwipeDirection) -> Void)? = nil
     ) {
         self.viewModel = viewModel
         self.panel = panel
         self.recognizer = GestureRecognizerLogic(config: config)
+        self.onHorizontalSwipe = onHorizontalSwipe
     }
 
     func start() {
@@ -53,6 +56,9 @@ final class GestureMonitor {
 
         if let direction = recognizer.consume(ScrollSample(event: event)) {
             NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            if direction == .left || direction == .right {
+                onHorizontalSwipe?(direction)
+            }
             viewModel.handle(.swipe(direction))
         }
         // Over the strip/island a scroll has no other meaning — consume it.

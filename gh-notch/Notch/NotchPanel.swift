@@ -11,8 +11,9 @@ final class NotchHostingView<Content: View>: NSHostingView<Content> {
     var interactiveRects: (() -> [CGRect])?
 
     override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: superview)
+        guard bounds.contains(local) else { return nil }
         if let rects = interactiveRects?() {
-            let local = convert(point, from: superview)
             guard rects.contains(where: { $0.contains(local) }) else { return nil }
         }
         return super.hitTest(point)
@@ -94,23 +95,25 @@ final class NotchPanel: NSPanel {
         contentView = hosting
     }
 
-    /// Sample the active screen and apply the (state-independent) envelope.
-    /// Safe to call repeatedly (screen parameter changes).
-    func repositionToActiveScreen() {
-        guard let screen = NotchGeometry.activeScreen() else { return }
-        viewModel.update(geometry: .sample(screen), screenFrame: screen.frame)
-    }
-
     private func applyPanelEnvelope() {
         guard let layout = viewModel.layout else { return }
-        setFrame(layout.panelFrame(override: viewModel.notchWidthOverride), display: true)
+        let target = layout.panelFrame(override: viewModel.notchWidthOverride)
+        guard !Self.framesApproximatelyEqual(frame, target) else { return }
+        setFrame(target, display: true)
+    }
+
+    private static func framesApproximatelyEqual(_ lhs: NSRect, _ rhs: NSRect) -> Bool {
+        abs(lhs.origin.x - rhs.origin.x) < 0.5
+            && abs(lhs.origin.y - rhs.origin.y) < 0.5
+            && abs(lhs.size.width - rhs.size.width) < 0.5
+            && abs(lhs.size.height - rhs.size.height) < 0.5
     }
 
     /// While expanded, watch for clicks outside the panel (i.e. in another app or
     /// on the desktop) and feed a clickAway event (the machine respects pins).
     /// Global monitors only fire for events the app does not receive itself, so
     /// clicks inside the panel are unaffected.
-    private func updateClickAwayMonitor(isExpanded: Bool) {
+    func updateClickAwayMonitor(isExpanded: Bool) {
         if isExpanded {
             guard clickAwayMonitor == nil else { return }
             clickAwayMonitor = NSEvent.addGlobalMonitorForEvents(

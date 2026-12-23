@@ -19,6 +19,7 @@ final class BatteryMonitor {
     @ObservationIgnored private let interval: TimeInterval
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var runLoopSource: CFRunLoopSource?
+    @ObservationIgnored var onSnapshotChange: ((BatterySnapshot, BatterySnapshot) -> Void)?
 
     init(reader: PowerSourceReading = IOKitPowerSourceReader(), interval: TimeInterval = 300) {
         self.reader = reader
@@ -32,7 +33,12 @@ final class BatteryMonitor {
 
     /// Take a reading immediately. Safe to call from the main thread.
     func refresh() {
-        snapshot = reader.read()
+        let previous = snapshot
+        let next = reader.read()
+        snapshot = next
+        if previous != next {
+            onSnapshotChange?(previous, next)
+        }
     }
 
     /// Start listening for power-source changes (plus the fallback poll).
@@ -60,6 +66,7 @@ final class BatteryMonitor {
                 self?.refresh()
             }
         }
+        timer.tolerance = 30
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

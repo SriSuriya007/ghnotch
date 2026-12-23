@@ -101,4 +101,44 @@ final class CommandParserTests: XCTestCase {
         XCTAssertEqual(CommandParser.format(0.32), "0.32")
         XCTAssertEqual(parser.parse("7% of 80")?.output, "5.6")
     }
+
+    func testTimerCommandProducesStartTimerAction() {
+        let result = parser.parse("timer 10m coffee")
+        XCTAssertEqual(result?.handledLocally, true)
+        XCTAssertEqual(result?.action, .startTimer(duration: 600, label: "coffee"))
+    }
+
+    func testMediaAndUtilityActions() {
+        XCTAssertEqual(parser.parse("play")?.action, .playPause)
+        XCTAssertEqual(parser.parse("next")?.action, .nextTrack)
+        XCTAssertEqual(parser.parse("prev")?.action, .previousTrack)
+        XCTAssertEqual(parser.parse("mute")?.action, .toggleMute)
+        XCTAssertEqual(parser.parse("game mode")?.action, .toggleGameMode)
+        XCTAssertEqual(parser.parse("quiet")?.action, .toggleGameMode)
+        XCTAssertEqual(parser.parse("settings")?.action, .openSettings)
+        XCTAssertEqual(parser.parse("clear shelf")?.action, .clearShelf)
+    }
+
+    func testUnitConversions() {
+        XCTAssertEqual(parser.parse("convert 100 c to f")?.output, "212 f")
+        XCTAssertEqual(parser.parse("convert 1 km to m")?.output, "1000 m")
+        XCTAssertEqual(parser.parse("convert 2 gb to mb")?.output, "2000 mb")
+    }
+
+    func testDeveloperHelpers() {
+        XCTAssertEqual(parser.parse("hex 255")?.output, "0xff")
+        XCTAssertEqual(parser.parse("bin 10")?.output, "0b1010")
+        XCTAssertEqual(parser.parse("dec 0xff")?.output, "255")
+        XCTAssertEqual(parser.parse("slug Hello, World!")?.output, "hello-world")
+        XCTAssertEqual(parser.parse("urlencode a b&c")?.output, "a%20b%26c")
+        XCTAssertEqual(parser.parse("urldecode a%20b%26c")?.output, "a b&c")
+        XCTAssertEqual(parser.parse("uuid")?.output.count, 36)
+        XCTAssertEqual(parser.parse("json {\"b\":1,\"a\":2}")?.output.contains("\"a\" : 2"), true)
+    }
+
+    func testEpochUsesInjectedClock() {
+        let fixed = Date(timeIntervalSince1970: 1_700_000_000)
+        let clockParser = CommandParser(now: { fixed })
+        XCTAssertEqual(clockParser.parse("epoch")?.output, "1700000000")
+    }
 }

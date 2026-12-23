@@ -6,17 +6,17 @@ final class SectionsLogicTests: XCTestCase {
     func testAllSectionsVisibleByDefaultInRegistryOrder() {
         XCTAssertEqual(
             SectionsLogic.visibleSections(disabled: []),
-            [.commandBar, .calendar, .shelf, .statusRow]
+            [.nowPlaying, .activities, .commandBar, .calendar, .shelf, .statusRow]
         )
     }
 
     func testDisabledSectionsAreFilteredOutKeepingOrder() {
         XCTAssertEqual(
             SectionsLogic.visibleSections(disabled: [.calendar]),
-            [.commandBar, .shelf, .statusRow]
+            [.nowPlaying, .activities, .commandBar, .shelf, .statusRow]
         )
         XCTAssertEqual(
-            SectionsLogic.visibleSections(disabled: [.commandBar, .shelf]),
+            SectionsLogic.visibleSections(disabled: [.nowPlaying, .activities, .commandBar, .shelf]),
             [.calendar, .statusRow]
         )
     }
@@ -55,7 +55,7 @@ final class AppSettingsStoreTests: XCTestCase {
         let (store, defaults) = makeStore(suite: suite)
 
         store.setSection(.calendar, enabled: false)
-        XCTAssertEqual(store.visibleSections, [.commandBar, .shelf, .statusRow])
+        XCTAssertEqual(store.visibleSections, [.nowPlaying, .activities, .commandBar, .shelf, .statusRow])
 
         let reloaded = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.disabledSections, [.calendar])
@@ -147,6 +147,28 @@ final class AppSettingsStoreTests: XCTestCase {
         // the clamped value (not the raw input) is what persists across a reload
         let reloaded = AppSettingsStore(defaults: defaults)
         XCTAssertEqual(reloaded.hoverDwell, 0.0, accuracy: 0.001)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    func testGameModeSettingsDefaultAndPersist() {
+        let suite = "test.appsettings.\(UUID().uuidString)"
+        let (store, defaults) = makeStore(suite: suite)
+
+        XCTAssertFalse(store.gameModeEnabled)
+        XCTAssertTrue(store.autoGameModeInFullscreen)
+        XCTAssertFalse(store.hideInFullscreen)
+        XCTAssertTrue(store.suppressHoverInFullscreen)
+
+        store.gameModeEnabled = true
+        store.autoGameModeInFullscreen = false
+        store.hideInFullscreen = true
+        store.suppressHoverInFullscreen = false
+
+        let reloaded = AppSettingsStore(defaults: defaults)
+        XCTAssertTrue(reloaded.gameModeEnabled)
+        XCTAssertFalse(reloaded.autoGameModeInFullscreen)
+        XCTAssertTrue(reloaded.hideInFullscreen)
+        XCTAssertFalse(reloaded.suppressHoverInFullscreen)
         defaults.removePersistentDomain(forName: suite)
     }
 }

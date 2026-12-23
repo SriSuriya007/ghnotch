@@ -24,6 +24,8 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>gh-notch reads and controls Music or Spotify playback when using the AppleScript fallback backend.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>gh-notch shows your upcoming events in the notch. Your calendar data stays on your Mac.</string>
 	<key>NSCalendarsUsageDescription</key>

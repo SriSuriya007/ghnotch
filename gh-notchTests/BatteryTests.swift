@@ -1,5 +1,5 @@
-import XCTest
 import IOKit.ps
+import XCTest
 @testable import gh_notch
 
 @MainActor

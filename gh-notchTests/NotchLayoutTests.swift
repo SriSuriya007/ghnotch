@@ -143,7 +143,17 @@ final class NotchLayoutTests: XCTestCase {
             notchHeight: 32
         )
         let layout = NotchLayout(geometry: geometry, screenFrame: screen)
+        let collapsed = layout.islandSize(for: .collapsed)
+        let transient = layout.islandSize(for: .hud(.volume))
         let expanded = layout.islandSize(for: .expanded, contentHeight: 200)
         XCTAssertEqual(expanded.width, 420) // grows past the 380 floor
+        XCTAssertLessThanOrEqual(collapsed.width, transient.width)
+        XCTAssertLessThanOrEqual(transient.width, expanded.width)
+    }
+
+    func testNonFiniteWidthOverrideIsIgnored() {
+        let layout = notchedLayout()
+        XCTAssertEqual(layout.notchWidth(override: .nan), 200)
+        XCTAssertEqual(layout.notchWidth(override: .infinity), 200)
     }
 }

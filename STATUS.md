@@ -1,8 +1,34 @@
-# STATUS — v0.5.0 "Now Playing" (in progress) · v0.4.0 "The Morph" (shipped)
+# STATUS — v0.5–v0.7 Full Feature Unlock & Performance Pass (local, needs Xcode/CI run)
 
 Living progress log. See PLAN.md for the design, docs/PARITY-ROADMAP.md for the
-v0.4→v1.0 ladder. (v0.1.x polish, v0.2.0 Calendar, v0.3.0 File Shelf, v0.4.0
-The Morph shipped — git history / CLAUDE.md / tags.)
+v0.4→v1.0 ladder.
+
+## Local Pass (Windows environment — static audit clean, Xcode/XCTest pending CI/macOS)
+- [x] Wired **Now Playing** (`AppleScriptNowPlayingSource`, `AdapterNowPlayingSource`,
+      `DirectMediaRemoteSource` via nil-safe `dlopen`/`dlsym`, `NowPlayingModel`,
+      `NowPlayingPeekView`, `NowPlayingExpandedView`, horizontal-swipe track skip).
+- [x] Wired **Custom HUD & Privacy Dots** (`SystemAudioController`, `BrightnessController`,
+      opt-in `MediaKeyInterceptor` with `InterceptSafety` backoff, `PrivacyIndicatorMonitor`,
+      `HUDController`, `HUDTransientView`, `PrivacyDotsView`).
+- [x] Wired **Live Activities** (`DownloadsWatcher`, `ActivityCenter` monotonic clock +
+      timer engine + calendar countdown + low-battery alerts, `ActivityTransientView`,
+      `ActivitiesExpandedView`).
+- [x] Upgraded **AI Command Bar** (SSE streaming, retries + backoff, timeouts, 16 MB cap,
+      multi-turn context, persisted history, cancel button, scrollable output, presets,
+      local `timer`/media/conversion/dev commands, Unicode-safe prefix match, arithmetic
+      `^`/`%`/`pi`/`e` + recursion guard).
+- [x] Lifted artificial caps & fixed perf/safety bugs (unlimited Shelf default + error banner,
+      minute-aligned `ClockModel`, cached `NotchLayout` & `DateFormatter`s, `CalendarModel`
+      retain-cycle fix, `NotchLayout` wide-notch invariant, `DownloadsWatcher` fd-leak fix,
+      Keychain `SecItemUpdate` + `WhenUnlockedThisDeviceOnly`, `http`/`https` URL validation,
+      dead `repositionToActiveScreen()` removed).
+- [x] Added **Lightweight Game & Fullscreen Mode** (`FullscreenMonitor` + `FullscreenLogic`,
+      0-wakeup `PrivacyIndicatorMonitor` suspend, visibility-gated visualizer, adaptive
+      `AppleScript` polling, hover-lock & optional `orderOut` zero-compositing hide,
+      `game mode`/`quiet` command, Settings → General → Performance & Gaming,
+      `FullscreenLogicTests`).
+- [ ] Run `xcodegen generate && swiftlint && xcodebuild test -scheme gh-notch -destination 'platform=macOS'`
+      and visually verify on macOS 14+ (this pass ran on Windows without `swift`/`xcodebuild`).
 
 ## v0.5 — Now Playing (PARITY-ROADMAP §3)
 - [x] A. Pure core (no I/O, CI-testable, clean-room per §9 — no GPL source opened):

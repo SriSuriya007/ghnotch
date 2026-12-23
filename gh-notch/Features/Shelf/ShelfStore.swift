@@ -12,8 +12,11 @@ final class ShelfStore {
     private(set) var items: [ShelfItem] = []
     /// True while a shelf chip is being dragged out, so the panel can stay open.
     private(set) var isDraggingOut = false
+    /// Most recent staging/persistence error, shown as an inline banner.
+    private(set) var lastError: String?
 
-    @ObservationIgnored let maxItems: Int
+    /// Maximum held items (`0` = unlimited). Configurable live in Settings.
+    @ObservationIgnored var maxItems: Int
     @ObservationIgnored private let source: FileSource
     /// Original paths whose staging is in flight, so concurrent drops of the same
     /// file (the dedupe check straddles the `stage` await) don't stage it twice.
@@ -21,14 +24,20 @@ final class ShelfStore {
     /// Bumped by `clear()`; an add whose generation is stale discards its result so
     /// a clear during an in-flight stage can't leave a phantom entry.
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var dragOutTask: Task<Void, Never>?
 
-    init(source: FileSource = DiskFileSource(), maxItems: Int = 20) {
+    init(source: FileSource = DiskFileSource(), maxItems: Int = 0) {
         self.source = source
         self.maxItems = maxItems
         self.items = source.load()
     }
 
     var isEmpty: Bool { items.isEmpty }
+    var totalBytes: Int64 { items.reduce(0) { $0 + max(0, $1.byteSize) } }
+
+    func dismissError() {
+        lastError = nil
+    }
 
     /// Stage `url` onto the shelf. Re-adding the same original path moves the
     /// existing entry to the front (it keeps the original staged copy — it does not
@@ -52,7 +61,14 @@ final class ShelfStore {
         defer { inFlightPaths.remove(path) }
 
         let dispatch = generation
-        guard let staged = try? await source.stage(normalized) else { return false }
+        let staged: ShelfItem
+        do {
+            staged = try await source.stage(normalized)
+        } catch {
+            lastError = "Could not add \(normalized.lastPathComponent): \(error.localizedDescription)"
+            return false
+        }
+        lastError = nil
 
         // Superseded by a clear() while staging → drop the orphaned copy.
         guard dispatch == generation else {
@@ -82,6 +98,7 @@ final class ShelfStore {
     func clear() {
         generation &+= 1
         items = []
+        lastError = nil
         try? source.clear()
         // Authoritative empty index even if the bulk delete partially failed, so a
         // cleared shelf can't resurrect on relaunch.
@@ -93,11 +110,14 @@ final class ShelfStore {
         source.stagedURL(for: item)
     }
 
-    /// Pin the panel open for a moment while a chip is dragged out (SwiftUI's
-    /// `.onDrag` has no end callback, so we clear the flag after a short window).
+    /// Pin the panel open while a chip is dragged out. Uses a cancellable task
+    /// so back-to-back drags never race an earlier timer.
     func beginDragOut() {
         isDraggingOut = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+        dragOutTask?.cancel()
+        dragOutTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
             self?.isDraggingOut = false
         }
     }

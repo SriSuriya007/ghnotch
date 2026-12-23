@@ -41,17 +41,27 @@ struct KeychainSecretStore: SecretStoring {
     }
 
     func set(_ value: String?, for key: String) {
-        let base: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
-        SecItemDelete(base as CFDictionary)
-
-        guard let value, let data = value.data(using: .utf8) else { return }
-        var insert = base
-        insert[kSecValueData as String] = data
-        SecItemAdd(insert as CFDictionary, nil)
+        guard let value, let data = value.data(using: .utf8) else {
+            SecItemDelete(query as CFDictionary)
+            return
+        }
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var insert = query
+            for (attrKey, attrValue) in attributes {
+                insert[attrKey] = attrValue
+            }
+            SecItemAdd(insert as CFDictionary, nil)
+        }
     }
 }
 

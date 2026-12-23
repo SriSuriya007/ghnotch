@@ -59,6 +59,17 @@ final class ShelfStoreTests: XCTestCase {
         let added = await store.add(fileURL("a.txt"))
         XCTAssertFalse(added)
         XCTAssertTrue(store.isEmpty)
+        XCTAssertNotNil(store.lastError)
+    }
+
+    func testDefaultMaxItemsIsUnlimited() async {
+        let fake = FakeFileSource()
+        let store = ShelfStore(source: fake)
+        XCTAssertEqual(store.maxItems, 0)
+        for index in 0..<25 {
+            _ = await store.add(fileURL("file-\(index).txt"))
+        }
+        XCTAssertEqual(store.items.count, 25)
     }
 
     func testInitLoadsPersistedItems() {

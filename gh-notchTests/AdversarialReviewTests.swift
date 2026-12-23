@@ -159,7 +159,7 @@ final class AdversarialReviewTests: XCTestCase {
     func testEmptyDisabledRawValuesListShowsAllSections() {
         XCTAssertEqual(
             SectionsLogic.visibleSections(disabled: SectionsLogic.disabledSet(fromRawValues: [])),
-            [.commandBar, .calendar, .shelf, .statusRow]
+            [.nowPlaying, .activities, .commandBar, .calendar, .shelf, .statusRow]
         )
     }
 

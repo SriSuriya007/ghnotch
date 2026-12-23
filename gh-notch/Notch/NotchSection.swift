@@ -7,6 +7,8 @@ import Foundation
 /// pure and testable here. Grows a protocol only if third-party sections ever
 /// become a thing (docs/PARITY-ROADMAP.md §2.3).
 enum ExpandedSection: String, CaseIterable, Identifiable, Codable {
+    case nowPlaying
+    case activities
     case commandBar
     case calendar
     case shelf
@@ -17,6 +19,8 @@ enum ExpandedSection: String, CaseIterable, Identifiable, Codable {
     /// Name shown in Settings → Features.
     var displayName: String {
         switch self {
+        case .nowPlaying: return "Now Playing"
+        case .activities: return "Live Activities & Timers"
         case .commandBar: return "AI Command Bar"
         case .calendar: return "Calendar"
         case .shelf: return "File Shelf"

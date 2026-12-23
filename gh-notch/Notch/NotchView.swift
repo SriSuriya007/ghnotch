@@ -1,26 +1,29 @@
+import AppKit
 import SwiftUI
 
 /// SwiftUI root rendered inside the (pre-sized, never-resizing) notch panel.
 ///
-/// Collapsed: the v0.3 look — a thin transparent status strip at menu-bar level,
-/// time to the left of the camera, battery to the right. Hover the notch (or
-/// click) to open. Transients (peek/hud/activity) draw a small black island
-/// dipping below the notch. Expanded: the black dropdown, height driven by its
-/// measured content (capped), springing between states per `NotchMotion`.
-/// Closes on Esc, click-away, swipe up, or pointer-exit (unless pinned).
+/// Collapsed: transparent menu-bar-level strip (or solid island when
+/// `blendCollapsed` is off) with next event, clock, privacy dots, mini live
+/// indicator, and battery. Transients render real `NowPlayingPeekView`,
+/// `HUDTransientView`, and `ActivityTransientView`. Expanded renders every
+/// enabled section (Now Playing, Live Activities, AI Command Bar, Calendar,
+/// File Shelf, and Clock & Battery) with content-driven height.
 struct NotchView: View {
     @Bindable var viewModel: NotchViewModel
-    // System-wide models are shared across panels (PanelManager owns them);
-    // the command bar's text state stays per-panel.
     let battery: BatteryMonitor
     let clock: ClockModel
     let calendar: CalendarModel
     let shelf: ShelfStore
-    @State private var commandBar = CommandBarViewModel()
+    let nowPlaying: NowPlayingModel
+    let hud: HUDController
+    let activities: ActivityCenter
 
+    @State private var commandBar = CommandBarViewModel()
     @State private var gearHover = false
     @State private var hoverTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openSettings) private var openSettings
     private let settings = AppSettingsStore.shared
 
     var body: some View {
@@ -34,7 +37,6 @@ struct NotchView: View {
                     removal: .opacity
                 ))
             case .expanded:
-                // Grows down out of the notch: scale up from the top edge + fade.
                 expanded.transition(.asymmetric(
                     insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
                     removal: .opacity
@@ -42,6 +44,8 @@ struct NotchView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onAppear { wireCommandActions() }
+        .onDisappear { hoverTask?.cancel() }
         .onChange(of: commandBar.shouldStayOpen) { _, active in
             viewModel.setPin(.commandBar, active)
         }
@@ -55,13 +59,38 @@ struct NotchView: View {
         .animation(NotchMotion.stateChange(reduceMotion: reduceMotion), value: viewModel.expandedContentHeight)
     }
 
-    // MARK: - Collapsed: status flanking the physical notch (v0.3 look preserved)
+    private func wireCommandActions() {
+        commandBar.onAction = { action in
+            switch action {
+            case .none:
+                break
+            case .startTimer(let duration, let label):
+                activities.startTimer(duration: duration, label: label)
+            case .clearTimers:
+                activities.clearTimers()
+            case .playPause:
+                nowPlaying.playPause()
+            case .nextTrack:
+                nowPlaying.nextTrack()
+            case .previousTrack:
+                nowPlaying.previousTrack()
+            case .toggleMute:
+                hud.toggleMute()
+            case .toggleGameMode:
+                settings.gameModeEnabled.toggle()
+            case .openSettings:
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            case .clearShelf:
+                shelf.clear()
+            }
+        }
+    }
+
+    // MARK: - Collapsed: status flanking the physical notch
 
     private var collapsed: some View {
         HStack(spacing: 0) {
-            // Left of the notch: the next event (when granted) + time, hugging the
-            // camera. Only this group carries a hit shape — the empty flank stays
-            // click-through so menu-bar items beside the notch keep working.
             HStack(spacing: 8) {
                 if calendar.permission == .granted, let next = calendar.nextEvent {
                     CalendarChip(event: next, now: clock.now)
@@ -76,8 +105,6 @@ struct NotchView: View {
             .padding(.trailing, collapsedGap)
             .frame(width: viewModel.sideWidth, alignment: .trailing)
 
-            // The notch itself — dwell-hover (or click) to open. blendCollapsed
-            // off draws the island extension even while collapsed.
             Group {
                 if settings.blendCollapsed {
                     Color.clear
@@ -90,27 +117,33 @@ struct NotchView: View {
             .onHover { hovering in
                 hoverTask?.cancel()
                 hoverTask = nil
-                guard hovering else { return }
+                guard hovering, !viewModel.hoverSuppressed else { return }
                 let dwell = settings.hoverDwell
                 hoverTask = Task {
                     try? await Task.sleep(nanoseconds: UInt64(dwell * 1_000_000_000))
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, !viewModel.hoverSuppressed else { return }
                     viewModel.handle(.hoverEnter)
                 }
             }
             .onTapGesture { viewModel.handle(.tap) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Open gh-notch")
+            .accessibilityAddTraits(.isButton)
 
-            // Right of the notch: battery, hugging the camera.
-            collapsedBattery
-                .contentShape(Rectangle())
-                .onTapGesture { viewModel.handle(.tap) }
-                .padding(.leading, collapsedGap)
-                .frame(width: viewModel.sideWidth, alignment: .leading)
+            HStack(spacing: 6) {
+                if settings.privacyIndicatorsEnabled && (hud.cameraActive || hud.microphoneActive) {
+                    PrivacyDotsView(cameraActive: hud.cameraActive, microphoneActive: hud.microphoneActive)
+                }
+                collapsedBattery
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { viewModel.handle(.tap) }
+            .padding(.leading, collapsedGap)
+            .frame(width: viewModel.sideWidth, alignment: .leading)
         }
         .frame(height: viewModel.collapsedNotchHeight)
     }
 
-    /// Gap between the time/battery and the notch edge.
     private let collapsedGap: CGFloat = 10
 
     private var collapsedBattery: some View {
@@ -124,6 +157,8 @@ struct NotchView: View {
                 .monospacedDigit()
                 .foregroundStyle(.white)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(battery.snapshot.hasBattery ? "Battery \(battery.snapshot.percent) percent" : "AC power")
     }
 
     private var collapsedBatterySymbol: String {
@@ -146,34 +181,34 @@ struct NotchView: View {
         return .white
     }
 
-    // MARK: - Transients: a small island dipping below the notch
-    // Placeholder content until v0.5 (peeks), v0.6 (huds), v0.7 (activities)
-    // give these real payloads — the states are unreachable until then, but the
-    // island morph and layout are final now.
+    // MARK: - Transients: real peek / HUD / activity island
 
     private var transientIsland: some View {
         let size = viewModel.islandSize(for: viewModel.state)
-        return HStack(spacing: 6) {
-            Image(systemName: transientSymbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
+        return VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            transientBody
         }
         .frame(width: size.width, height: size.height, alignment: .bottom)
-        .padding(.bottom, 0)
         .background(NotchIslandBackground(state: viewModel.state))
+        .contentShape(Rectangle())
         .onTapGesture { viewModel.handle(.tap) }
     }
 
-    private var transientSymbol: String {
+    @ViewBuilder private var transientBody: some View {
         switch viewModel.state {
-        case .hud(.volume): return "speaker.wave.2.fill"
-        case .hud(.brightness): return "sun.max.fill"
-        case .hud(.keyboardBacklight): return "keyboard"
-        case .hud(.capsLock): return "capslock.fill"
-        case .hud(.charging): return "bolt.fill"
-        case .activity: return "circle.hexagongrid.fill"
-        case .peek: return "music.note"
-        case .collapsed, .expanded: return "circle"
+        case .hud(let kind):
+            if let current = hud.currentEvent, current.kind == kind {
+                HUDTransientView(event: current)
+            } else {
+                HUDTransientView(event: HUDEvent(kind: kind))
+            }
+        case .activity:
+            ActivityTransientView(center: activities)
+        case .peek:
+            NowPlayingPeekView(model: nowPlaying)
+        case .collapsed, .expanded:
+            EmptyView()
         }
     }
 
@@ -182,7 +217,7 @@ struct NotchView: View {
     private var expanded: some View {
         let size = viewModel.islandSize(for: .expanded)
         return VStack(spacing: 0) {
-            Color.clear.frame(height: viewModel.collapsedNotchHeight) // blends with the notch
+            Color.clear.frame(height: viewModel.collapsedNotchHeight)
             expandedScroll
         }
         .frame(width: size.width, height: size.height)
@@ -192,8 +227,6 @@ struct NotchView: View {
         }
     }
 
-    /// The content column, measured so the island hugs it (capped by
-    /// `NotchLayout.maxExpandedContentHeight`); scrolls only when capped.
     private var expandedScroll: some View {
         ScrollView(.vertical) {
             expandedSurface
@@ -220,19 +253,21 @@ struct NotchView: View {
         .padding(16)
         .onExitCommand { viewModel.handle(.escape) }
         .task {
-            // Expanding the panel is the user activating the feature — only now do
-            // we (lazily) request calendar access, never at launch.
             await calendar.requestAccess()
         }
         .onDisappear {
             commandBar.reset()
-            gearHover = false // avoid the gear re-appearing pre-hovered if collapsed via Esc
+            gearHover = false
         }
     }
 
     @ViewBuilder
     private func sectionBody(_ section: ExpandedSection) -> some View {
         switch section {
+        case .nowPlaying:
+            NowPlayingExpandedView(model: nowPlaying, showVisualizer: settings.visualizerEnabled)
+        case .activities:
+            ActivitiesExpandedView(center: activities)
         case .commandBar:
             CommandBarView(viewModel: commandBar)
         case .calendar:
@@ -248,6 +283,9 @@ struct NotchView: View {
         HStack(alignment: .center, spacing: 12) {
             ClockView(model: clock)
             Spacer(minLength: 8)
+            if settings.privacyIndicatorsEnabled && (hud.cameraActive || hud.microphoneActive) {
+                PrivacyDotsView(cameraActive: hud.cameraActive, microphoneActive: hud.microphoneActive)
+            }
             BatteryView(monitor: battery)
             SettingsLink {
                 Image(systemName: "gearshape")
@@ -259,6 +297,7 @@ struct NotchView: View {
             .onHover { gearHover = $0 }
             .animation(NotchMotion.micro, value: gearHover)
             .help("Settings")
+            .accessibilityLabel("Open Settings")
         }
     }
 }
@@ -269,8 +308,11 @@ struct NotchView: View {
         battery: BatteryMonitor(),
         clock: ClockModel(),
         calendar: CalendarModel(),
-        shelf: ShelfStore()
+        shelf: ShelfStore(),
+        nowPlaying: NowPlayingModel(),
+        hud: HUDController(),
+        activities: ActivityCenter()
     )
-    .frame(width: 480, height: 220)
+    .frame(width: 480, height: 420)
     .background(Color.gray)
 }

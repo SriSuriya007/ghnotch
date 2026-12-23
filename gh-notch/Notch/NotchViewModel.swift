@@ -22,8 +22,24 @@ final class NotchViewModel {
     /// Frame of the screen hosting this panel (AppKit coordinates).
     private(set) var screenFrame: CGRect = .zero
 
-    /// User override for notch width (Settings → General; slice E adds the UI).
+    /// User override for notch width (Settings → General).
     var notchWidthOverride: CGFloat?
+
+    /// Expanded content height cap as a fraction of screen height (0.35...0.9).
+    var expandedHeightFraction: CGFloat = 0.6 {
+        didSet {
+            let clamped = expandedHeightFraction.isFinite
+                ? min(max(expandedHeightFraction, 0.35), 0.9)
+                : 0.6
+            if expandedHeightFraction != clamped { expandedHeightFraction = clamped }
+            rebuildCachedLayout()
+            onGeometryChange?()
+        }
+    }
+
+    /// Cached layout derived from geometry/screen/metrics — avoids rebuilding
+    /// `NotchLayout` on every `hitTest` event and SwiftUI pass.
+    private(set) var layout: NotchLayout?
 
     /// Features that must keep the expanded panel open register a reason here
     /// via `setPin`. Pinned suppresses hoverExit/clickAway collapse.
@@ -34,6 +50,9 @@ final class NotchViewModel {
     /// Starts at a sane default so the first expansion isn't a zero-height flash.
     var expandedContentHeight: CGFloat = 360
 
+    /// Whether hover-expand is temporarily locked (e.g., fullscreen game).
+    var hoverSuppressed = false
+
     /// Fired after `state` actually changes (the panel manages its click-away
     /// monitor here).
     @ObservationIgnored var onStateChange: ((NotchState) -> Void)?
@@ -42,7 +61,7 @@ final class NotchViewModel {
     @ObservationIgnored var onGeometryChange: (() -> Void)?
 
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
-    @ObservationIgnored private let durations: TransientDurations
+    @ObservationIgnored var durations: TransientDurations
 
     init(durations: TransientDurations = .standard) {
         self.durations = durations
@@ -52,10 +71,6 @@ final class NotchViewModel {
 
     var isExpanded: Bool { state == .expanded }
     var pinned: Bool { !pinReasons.isEmpty }
-
-    var layout: NotchLayout? {
-        geometry.map { NotchLayout(geometry: $0, screenFrame: screenFrame) }
-    }
 
     /// Notch width (user override, else sampled).
     var collapsedNotchWidth: CGFloat {
@@ -118,9 +133,21 @@ final class NotchViewModel {
     }
 
     func update(geometry: NotchGeometry, screenFrame: CGRect) {
+        guard self.geometry != geometry || self.screenFrame != screenFrame else { return }
         self.geometry = geometry
         self.screenFrame = screenFrame
+        rebuildCachedLayout()
         onGeometryChange?()
+    }
+
+    private func rebuildCachedLayout() {
+        guard let geometry else {
+            layout = nil
+            return
+        }
+        var metrics = NotchLayout.Metrics.standard
+        metrics.expandedHeightFraction = expandedHeightFraction
+        layout = NotchLayout(geometry: geometry, screenFrame: screenFrame, metrics: metrics)
     }
 
     func setPin(_ reason: PinReason, _ active: Bool) {
@@ -192,8 +219,13 @@ final class NotchViewModel {
 
     private func scheduleAutoDismiss(kind: TransientKind, after seconds: TimeInterval) {
         dismissTask?.cancel()
+        guard seconds.isFinite, seconds > 0 else {
+            dismissTask = nil
+            return
+        }
+        let nanos = UInt64(min(seconds, 60) * 1_000_000_000)
         dismissTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            try? await Task.sleep(nanoseconds: nanos)
             guard !Task.isCancelled else { return }
             guard let self else { return }
             self.dismissTask = nil

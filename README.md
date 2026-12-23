@@ -12,23 +12,26 @@
 
 The table further down is the **v1.0 vision**. For what works *today*, see the [Roadmap](#roadmap) — shipped items are checked.
 
-### AI Command Bar ✨ — the differentiator — *shipped (local + remote)*
-Type any command directly in the notch. gh-notch parses it **locally first** (math, word/character count, text transforms, date — all on-device), then dispatches anything else to an AI agent of your choice (Ollama, OpenAI, or any OpenAI-compatible endpoint — **your endpoint, your key, your data**). A 🔒/☁️ badge shows whether a result was resolved on-device or sent to your model. Nothing leaves your Mac unless you configure an endpoint.
+### AI Command Bar ✨ — the differentiator — *implemented (local + streaming remote)*
+Type any command directly in the notch. gh-notch parses it **locally first** (math with `^`/`%`/`pi`/`e`, percentages, `timer 10m coffee`, unit conversions, word/character count, text transforms, `slug`, `urlencode`/`urldecode`, `json`, `uuid`, `hex`/`bin`/`dec`, `epoch`, media/audio controls, `settings`, `clear shelf` — all on-device), then streams anything else from any OpenAI-compatible endpoint (OpenAI, Ollama, LM Studio, Groq, OpenRouter — **your endpoint, your key, your data**) with multi-turn context, persisted history (Up/Down), timeouts, retries, and cancellation.
 
-### Battery HUD — *shipped*
-Clean battery indicator with charge level, charging state, and time-remaining estimate.
+### Battery HUD — *implemented*
+Clean battery indicator with charge level, charging state, time-remaining estimate, charging HUD flash, and low-battery live activity.
 
-### Media Controls + Visualizer — *planned (v0.2)*
-Album art, playback controls, and a live audio visualizer — rendered in the notch without covering any screen real estate.
+### Media Controls + Visualizer — *implemented (needs macOS Xcode verification)*
+Album art with cached dominant-color accent, playback controls, interactive seek bar, track-change peek island, horizontal swipe track skip, and a playing-only audio visualizer. Fallback chain: optional `mediaremote-adapter` → nil-safe `MediaRemote` (< macOS 15.4) → AppleScript (Music/Spotify).
 
-### Calendar — *shipped (v0.2)*
-Your next event, always visible in the collapsed bar; expand for today's agenda. Privacy-first (EventKit access is requested lazily, only when you open the panel) and your calendar data never leaves your Mac. Reminders + a mini-calendar are still planned.
+### Calendar — *implemented*
+Your next event in the collapsed bar, a 15-minute live-activity countdown, and today's agenda when expanded. Privacy-first (EventKit access is requested lazily on expand) with cached date formatters.
 
-### File Shelf with AirDrop — *shipped (v0.3)*
-Drag files into the expanded panel to hold them; they're staged into a managed folder so they survive relaunch. Drag them back out to Finder or any app, or share/AirDrop straight from a shelf chip. Per-item remove and clear-all, with a max-N cap.
+### File Shelf with AirDrop — *implemented*
+Drag files into the expanded panel to stage them across relaunch; drag out to Finder/apps, Reveal in Finder, Open, or AirDrop/Share. Defaults to **Unlimited** items (configurable in Settings → Features), with inline error surfacing.
 
-### Custom HUD — *planned (v0.3)*
-Replaces the default macOS brightness/volume overlay with a sleek notch-native HUD.
+### Custom HUD & Privacy Dots — *implemented (needs macOS Xcode verification)*
+Public CoreAudio volume/mute monitoring, nil-safe DisplayServices brightness bridge, Caps Lock HUD, camera/microphone privacy dots (CoreMediaIO + CoreAudio), and optional `CGEvent` media-key interception with `InterceptSafety` automatic backoff (requires macOS Accessibility permission).
+
+### Live Activities & Downloads Watcher — *implemented (needs macOS Xcode verification)*
+Monotonic-clock live activity engine with timers (`timer 10m coffee` or `+5m`/`+10m`/`+25m` presets), event-driven `~/Downloads` watcher, calendar countdowns, low-battery alerts, and dismiss/restore controls.
 
 ---
 
@@ -41,11 +44,11 @@ Replaces the default macOS brightness/volume overlay with a sleek notch-native H
 | Price | **Free** | Free | Paid |
 | AI Command Bar | **Yes** | No | No |
 | Open Source | **MIT** | GPL | Closed |
-| Media Controls | Planned | Yes | Yes |
+| Media Controls | **Yes** | Yes | Yes |
 | Calendar | **Yes** | No | Yes |
-| File Shelf | **Yes** | No | Yes |
+| File Shelf | **Yes (Unlimited)** | No | Yes |
 | Battery HUD | **Yes** | Yes | Yes |
-| Custom HUD | Planned | No | No |
+| Custom HUD | **Yes** | No | No |
 | Local AI (Ollama) | **Yes** | N/A | N/A |
 
 ---
